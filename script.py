@@ -11,18 +11,24 @@ STAR_NAMES = ["51 Pegasi", "55 Cancri (HD 75732)", "Tau Boötis"]
 STAR_MASSES_SOLAR = [1.11, 0.91, 1.35]
 MIN_PERIODS = [1.5, 10, 1.5]
 MAX_PERIODS = [20, 20, 20]
+ZOOMS = [60, 600, 600]
+
 CSV_FILE        = CSV_FILES[index]
 STAR_NAME       = STAR_NAMES[index]
 STAR_MASS_SOLAR = STAR_MASSES_SOLAR[index]
 PERIOD_MIN      = MIN_PERIODS[index]
 PERIOD_MAX      = MAX_PERIODS[index]
-ZOOM = 60  # days to show in raw data plot
+ZOOM = ZOOMS[index]  # days to show in raw data plot
 
-#change these to match the published values for the analyzed star
-REF_P  = 4.23076  # days
-REF_K  = 55.94    # m/s
-REF_MP = 0.4720   # Jupiter masses
-REF_A  = 0.05301  # AU
+REFS_P = [4.23076, 14.65, 3.31245]  # days
+REFS_K = [55.94,  71.32, 469.0]       # m/s
+REFS_MP = [0.4720, 0.824, 4.13]     # Jupiter masses
+REFS_A  = [0.05301, 0.115, 0.049]     # AU
+
+REF_P  = REFS_P[index]
+REF_K  = REFS_K[index]
+REF_MP = REFS_MP[index]
+REF_A  = REFS_A[index]
 
 G     = 6.6743e-11
 M_SUN = 1.989e30
@@ -38,22 +44,12 @@ print(f"Loaded {len(t)} observations of {STAR_NAME}")
 print(f"Time span: {t.max()-t.min():.0f} days ({(t.max()-t.min())/365.25:.1f} years)")
 print(f"RV range:  {rv.min():.1f} to {rv.max():.1f} m/s")
 
-# ============================================================
-#  LOMB-SCARGLE
-#  For each trial period, we ask: how well does a sine wave
-#  with that period fit the data?
-#  High power = strong match. The peak gives the best period.
-# ============================================================
 freqs = np.linspace(1/PERIOD_MAX, 1/PERIOD_MIN, 100000)
 power = lombscargle(t, rv - rv.mean(), 2*np.pi*freqs, normalize=False)
 P_ls  = 1.0 / freqs[np.argmax(power)]
 print(f"\nLomb-Scargle best period: {P_ls:.5f} days  (published: {REF_P:.5f})")
 
-# ============================================================
 #  CURVE FIT
-#  Starting from the Lomb-Scargle period, scipy finds the
-#  K, P, phase and offset that minimise the residuals.
-# ============================================================
 def rv_model(t, K, P, phi, offset):
     return K * np.sin(2 * np.pi * t / P + phi) + offset
 
@@ -84,39 +80,26 @@ print(f"  Mp = {Mp_sini_jup:.4f} MJ  (ref {REF_MP:.4f},  diff {abs(Mp_sini_jup-R
 print(f"  a  = {a_AU:.5f} AU  (ref {REF_A:.5f},  diff {abs(a_AU-REF_A)/REF_A*100:.2f}%)")
 print(f"  RMS residual = {rms:.2f} m/s")
 
-# ============================================================
-#  PLOT 1 — Raw data
-#  Show first 60 days so you can see the oscillation clearly,
-#  with a note that there are 202 points total over 16 years.
-# ============================================================
 fig, ax = plt.subplots(figsize=(10, 5))
 
-# background: all data faded
 ax.errorbar(t, rv, yerr=rv_err, fmt='o', ms=3,
             color='lightsteelblue', ecolor='lightsteelblue',
             capsize=2, alpha=0.4, label=f'All data ({len(t)} points, {(t.max()-t.min())/365.25:.0f} yrs)')
 
-# foreground: first 60 days highlighted
 mask = t <= ZOOM
 ax.errorbar(t[mask], rv[mask], yerr=rv_err[mask], fmt='o', ms=5,
             color='steelblue', ecolor='steelblue',
             capsize=3, label=f'First {ZOOM} days (highlighted)')
-
 ax.axhline(0, color='gray', lw=1, ls='--')
 ax.set_xlabel("Time [days]")
 ax.set_ylabel("Radial Velocity [m/s]")
-ax.set_title(f"{STAR_NAME} — Raw Radial Velocity Measurements\n"
-             f"Oscillation period ≈ 4.2 days visible in the highlighted region")
+ax.set_title(f"{STAR_NAME} Radial Velocity Measurements")
 ax.legend()
 plt.tight_layout()
 plt.savefig("plot1_raw_data.png", dpi=150)
 plt.show()
 
-# ============================================================
-#  PLOT 2 — Lomb-Scargle Periodogram
-#  X-axis = trial period. Y-axis = how well a sine wave fits.
-#  The spike at 4.23 days is the planet's orbital period.
-# ============================================================
+# Lomb-Scargle Periodogram
 fig, ax = plt.subplots(figsize=(10, 5))
 
 ax.plot(1.0/freqs, power, color='steelblue', lw=1.2)
@@ -132,23 +115,16 @@ ax.annotate(f'Peak at {P_ls:.4f} days\npower = {peak_power:.3f}',
             xytext=(P_ls + 1.5, peak_power * 0.85),
             arrowprops=dict(arrowstyle='->', color='tomato'),
             color='tomato', fontsize=10)
-
 ax.set_xlim(PERIOD_MIN, PERIOD_MAX)
 ax.set_xlabel("Trial Period [days]")
 ax.set_ylabel("Power (goodness of fit)")
-ax.set_title(f"{STAR_NAME} — Lomb-Scargle Periodogram\n"
-             f"Each point = 'how well does a {{}}-day sine wave fit the data?'")
-ax.set_title(f"{STAR_NAME} — Lomb-Scargle Periodogram\n"
-             "Each x-value is a trial period; power = how well a sine wave fits at that period")
+ax.set_title(f"{STAR_NAME} Lomb-Scargle Periodogram")
 ax.legend()
 plt.tight_layout()
 plt.savefig("plot2_periodogram.png", dpi=150)
 plt.show()
 
-# ============================================================
-#  PLOT 3 — Curve fit zoomed to first 60 days
-#  Shows the actual sine wave overlaid on data clearly.
-# ============================================================
+# Curve fit zoomed to first {ZOOM} days
 t_zoom  = np.linspace(0, ZOOM, 1000)
 rv_zoom = rv_model(t_zoom, *popt)
 
@@ -156,26 +132,20 @@ fig, ax = plt.subplots(figsize=(10, 5))
 ax.errorbar(t[mask], rv[mask], yerr=rv_err[mask], fmt='o',
             color='steelblue', ecolor='lightsteelblue',
             ms=6, capsize=3, zorder=5, label='Observations')
-ax.plot(t_zoom, rv_zoom, color='tomato', lw=2.5,
-        label=f'Best-fit sine  (K = {K_fit:.1f} m/s,  P = {P_fit:.4f} d)')
+ax.plot(t_zoom, rv_zoom, color='tomato', lw=2.5, label=f'Best fit sine  (K={K_fit:.1f} m/s,  P={P_fit:.4f} d,  φ={phi_fit:.3f} rad,  offset={offset_fit:.2f} m/s)')
 ax.axhline(0, color='gray', lw=1, ls='--')
 ax.set_xlabel("Time [days]")
 ax.set_ylabel("Radial Velocity [m/s]")
-ax.set_title(f"{STAR_NAME} — Sinusoidal Curve Fit (first {ZOOM} days)\n"
-             f"RMS residual = {rms:.1f} m/s")
+ax.set_title(f"{STAR_NAME} Sinusoidal Curve Fit (first {ZOOM} days)\n RMS residual = {rms:.1f} m/s")
 ax.legend()
 plt.tight_layout()
 plt.savefig("plot3_curve_fit.png", dpi=150)
 plt.show()
 
-# ============================================================
-#  PLOT 4 — Phase-folded  (the main result)
-#  All 202 points folded onto ONE orbit cycle (0 to 1).
-#  This removes the time axis and shows the orbital shape cleanly.
-# ============================================================
+# Phase-Folded  (the main result)
 phase  = (t % P_fit) / P_fit
 sort_i = np.argsort(phase)
-# plot phase twice (0→1 and 1→2) for visual continuity
+# plots phase twice (0→1 and 1→2) to show two full cycles
 phase2  = np.concatenate([phase, phase+1])
 rv2     = np.concatenate([rv, rv])
 err2    = np.concatenate([rv_err, rv_err])
@@ -192,15 +162,12 @@ ax.plot(ph_fine, rv_ph, color='tomato', lw=2.5, label='Model')
 ax.axhline(0, color='gray', lw=1, ls='--')
 ax.axvline(1, color='gray', lw=1, ls=':', alpha=0.5)
 
-ax.annotate('← star approaching\n   (blueshift)',
-            xy=(0.25, -K_fit*0.6), color='steelblue', fontsize=10, ha='center')
-ax.annotate('star receding →\n(redshift)',
-            xy=(0.75, K_fit*0.6), color='tomato', fontsize=10, ha='center')
+ax.annotate('← star approaching\n   (blueshift)', xy=(0.25, -K_fit*0.6), color='steelblue', fontsize=10, ha='center')
+ax.annotate('star receding →\n(redshift)', xy=(0.75, K_fit*0.6), color='tomato', fontsize=10, ha='center')
 
 ax.set_xlabel("Phase  (1.0 = one complete orbit)")
 ax.set_ylabel("Radial Velocity [m/s]")
-ax.set_title(f"{STAR_NAME} — Phase-Folded RV Curve  (P = {P_fit:.4f} days)\n"
-             f"All {len(t)} observations collapsed onto a single orbit")
+ax.set_title(f"{STAR_NAME} Phase-Folded RV Curve  (P = {P_fit:.4f} days)\n" f"All {len(t)} observations collapsed onto a single orbit")
 ax.legend(loc='upper right')
 plt.tight_layout()
 plt.savefig("plot4_phase_folded.png", dpi=150)
